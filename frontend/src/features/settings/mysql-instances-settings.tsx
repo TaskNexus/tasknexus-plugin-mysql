@@ -493,7 +493,7 @@ export function MySQLInstancesSettingsPanel(_props: PluginGeneralSettingsSection
                 />
               </Panel>
             ) : (
-              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 2xl:grid-cols-3">
                 {filteredInstances.map((instance) => (
                   <Panel key={instance.id} className="flex flex-col justify-between gap-3.5 p-4">
                     <div className="flex flex-col gap-2">

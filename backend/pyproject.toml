@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tasknexus-plugin-mysql"
-version = "0.2.0"
+version = "0.2.1"
 description = "TaskNexus 通用 MySQL 实例托管、项目库授权隔离、只读 SQL 查询台与跨插件只读查询服务插件"
 requires-python = ">=3.11"
 dependencies = [
