@@ -1,7 +1,7 @@
 {
   "id": "mysql",
   "name": "MySQL",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "通用 MySQL 实例凭据托管、项目库授权隔离、安全只读 SQL 查询台、跨插件只读查询服务与 AI MCP 数据库只读诊断插件。",
   "author": "TaskNexus",
   "homepage": "https://github.com/TaskNexus/tasknexus-plugin-mysql",
@@ -36,9 +36,74 @@
     "mysql.query": "DEVELOPER",
     "mysql.manage": "OWNER"
   },
+  "permission_groups": [
+    {
+      "key": "mysql",
+      "label_zh": "MySQL 数据库只读运维",
+      "label_en": "MySQL Read-only Operations",
+      "permissions": [
+        {
+          "key": "mysql.view",
+          "default_role": "REPORTER",
+          "label_zh": "查看已授权 MySQL 实例、数据库与表结构",
+          "label_en": "View authorized MySQL instances, databases, and table schemas"
+        },
+        {
+          "key": "mysql.query",
+          "default_role": "DEVELOPER",
+          "label_zh": "执行只读 SQL 查询（SELECT / SHOW / EXPLAIN）",
+          "label_en": "Execute read-only SQL queries"
+        },
+        {
+          "key": "mysql.manage",
+          "default_role": "OWNER",
+          "label_zh": "管理 MySQL 实例凭据、连接测试与项目库白名单授权",
+          "label_en": "Manage MySQL instances, credentials, and project database bindings"
+        }
+      ]
+    }
+  ],
   "services": [
-    "mysql.instances",
-    "mysql.query"
+    {
+      "name": "mysql.instances",
+      "methods": [
+        "list_instances",
+        "get_instance",
+        "list_databases",
+        "list_tables",
+        "describe_table",
+        "assert_access",
+        "query_readonly"
+      ]
+    },
+    {
+      "name": "mysql.query",
+      "methods": [
+        "execute_readonly",
+        "query_readonly"
+      ]
+    }
+  ],
+  "cleanup_providers": [
+    {
+      "key": "audit_logs",
+      "name_zh": "MySQL 查询审计日志",
+      "name_en": "MySQL Query Audit Logs",
+      "description_zh": "清理超过保留天数的控制台、跨插件与 MCP 只读 SQL 查询审计记录。",
+      "description_en": "Delete MySQL read-only query audit logs past retention.",
+      "default_enabled": true,
+      "default_retention_days": 90,
+      "min_retention_days": 7,
+      "max_retention_days": 3650,
+      "supports_keep_min": false,
+      "default_keep_min": 0,
+      "min_keep_min": 0,
+      "max_keep_min": 10000,
+      "keep_min_label_zh": "",
+      "keep_min_label_en": "",
+      "guard_note_zh": "仅清理历史查询审计日志，不影响数据库实例凭据与项目库白名单。",
+      "guard_note_en": "Only deletes historical query audit logs; instances and bindings remain untouched."
+    }
   ],
   "api_mounts": [
     "/api/mysql"
@@ -48,7 +113,7 @@
       "code": "mysql_query_readonly",
       "name": "执行只读 SQL 查询",
       "category": "DevOps",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "description": "在指定 MySQL 实例上执行经过严格只读守卫校验的查询语句",
       "inputs_schema": {
         "type": "object",
@@ -58,23 +123,37 @@
         ],
         "properties": {
           "instance_id": {
-            "type": "string"
+            "type": "string",
+            "description": "MySQL 实例 ID 或 slug"
           },
           "database": {
-            "type": "string"
+            "type": "string",
+            "description": "目标数据库名称"
           },
           "sql": {
-            "type": "string"
+            "type": "string",
+            "description": "只读 SQL 查询语句"
+          },
+          "params": {
+            "description": "可选 SQL 绑定参数（数组或键值对象）"
           },
           "max_rows": {
             "type": "integer",
-            "default": 200
+            "default": 200,
+            "description": "最大返回行数，最大 5000"
+          },
+          "project_id": {
+            "type": "integer",
+            "description": "可选项目 ID"
           }
         }
       },
       "outputs_schema": {
         "type": "object",
         "properties": {
+          "database": {
+            "type": "string"
+          },
           "columns": {
             "type": "array",
             "items": {
@@ -86,6 +165,15 @@
           },
           "row_count": {
             "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "max_rows": {
+            "type": "integer"
+          },
+          "elapsed_ms": {
+            "type": "integer"
           }
         }
       }
@@ -94,78 +182,95 @@
   "mcp_tools": [
     {
       "name": "mysql_list_instances",
-      "description": "列出当前项目已配置的 MySQL 实例",
+      "description": "列出当前用户或项目有权限访问的已启用 MySQL 实例。",
       "input_schema": {
         "type": "object",
         "properties": {
           "project_id": {
-            "type": "string"
+            "type": "integer",
+            "description": "可选项目 ID"
           }
         }
       }
     },
     {
       "name": "mysql_list_tables",
-      "description": "列出指定 MySQL 实例和数据库中的表名",
+      "description": "列出指定 MySQL 实例与数据库下的数据表；未传 database 时返回可访问数据库列表。",
       "input_schema": {
         "type": "object",
-        "required": [
-          "instance_id"
-        ],
         "properties": {
-          "instance_id": {
-            "type": "string"
+          "instance": {
+            "type": "string",
+            "description": "实例 slug 或 ID，留空使用默认实例"
           },
           "database": {
-            "type": "string"
+            "type": "string",
+            "description": "数据库名称"
+          },
+          "project_id": {
+            "type": "integer",
+            "description": "可选项目 ID"
           }
         }
       }
     },
     {
       "name": "mysql_describe_table",
-      "description": "查询指定表的字段、类型与索引定义",
+      "description": "查看指定 MySQL 数据表的字段结构、类型与索引键信息。",
       "input_schema": {
         "type": "object",
         "required": [
-          "instance_id",
           "table_name"
         ],
         "properties": {
-          "instance_id": {
-            "type": "string"
+          "instance": {
+            "type": "string",
+            "description": "实例 slug 或 ID"
           },
           "database": {
-            "type": "string"
+            "type": "string",
+            "description": "数据库名称"
           },
           "table_name": {
-            "type": "string"
+            "type": "string",
+            "description": "数据表名称"
+          },
+          "project_id": {
+            "type": "integer",
+            "description": "可选项目 ID"
           }
         }
       }
     },
     {
       "name": "mysql_query_readonly",
-      "description": "执行严格校验的只读 SQL 查询",
+      "description": "对指定 MySQL 实例执行只读 SQL 查询（仅支持 SELECT/SHOW/DESCRIBE/DESC/EXPLAIN/WITH）。",
       "input_schema": {
         "type": "object",
         "required": [
-          "instance_id",
           "sql"
         ],
         "properties": {
-          "instance_id": {
-            "type": "string"
+          "instance": {
+            "type": "string",
+            "description": "实例 slug 或 ID"
           },
           "database": {
-            "type": "string"
+            "type": "string",
+            "description": "数据库名称"
           },
           "sql": {
-            "type": "string"
+            "type": "string",
+            "description": "只读 SQL 语句"
           },
           "max_rows": {
             "type": "integer",
-            "default": 200
+            "default": 100,
+            "description": "最大返回行数，默认 100，最大 5000"
+          },
+          "project_id": {
+            "type": "integer",
+            "description": "可选项目 ID"
           }
         }
       }
