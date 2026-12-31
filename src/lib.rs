@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod cleanup;
 pub mod client;
+pub mod deletion;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -33,6 +34,8 @@ pub use client::{
     format_naive_date, format_naive_datetime, prepare_parameterized_sql, validate_identifier,
     validate_readonly_sql, validate_readonly_sql_with_status,
 };
+
+pub use deletion::ensure_fk_on_delete_policies;
 
 use auth::{
     AuthenticatedHttpUser, AuthenticatedMcpUser, VerifiedInternalToken,
@@ -406,7 +409,7 @@ pub fn resolve_service_dispatch(
     }
 }
 
-async fn fetch_instance_by_id(
+pub(crate) async fn fetch_instance_by_id(
     pool: &PgPool,
     instance_id: i64,
 ) -> Result<MySqlInstanceRow, (StatusCode, String)> {
@@ -817,7 +820,7 @@ pub fn build_router(state: Arc<MySqlPluginState>) -> Router {
             get(get_instance)
                 .put(update_instance)
                 .patch(update_instance)
-                .delete(delete_instance),
+                .delete(deletion::delete_instance),
         )
         .route("/api/mysql/instances/{instance_id}/test", post(test_instance))
         .route(
@@ -1348,48 +1351,6 @@ async fn update_instance(
         )
         .await;
     Json(updated.to_api_json()).into_response()
-}
-
-async fn delete_instance(
-    AuthenticatedHttpUser(caller): AuthenticatedHttpUser,
-    State(state): State<Arc<MySqlPluginState>>,
-    Path(instance_id): Path<i64>,
-) -> Response {
-    if let Err((status, message)) =
-        require_mysql_permission(&state.pool, &caller, "mysql.manage", None).await
-    {
-        return error_response(status, message);
-    }
-    let instance = match fetch_instance_by_id(&state.pool, instance_id).await {
-        Ok(record) => record,
-        Err((status, message)) => return error_response(status, message),
-    };
-    state
-        .record_audit(
-            Some(&instance),
-            None,
-            Some(caller.id),
-            "console",
-            &instance.default_database,
-            "instance.delete",
-            "",
-            0,
-            0,
-            true,
-            "",
-        )
-        .await;
-    if let Err(error) = sqlx::query("DELETE FROM public.mysql_mysqlinstance WHERE id = $1")
-        .bind(instance_id)
-        .execute(&state.pool)
-        .await
-    {
-        return error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("删除 MySQL 实例失败：{error}"),
-        );
-    }
-    StatusCode::NO_CONTENT.into_response()
 }
 
 async fn test_instance(

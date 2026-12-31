@@ -1,7 +1,7 @@
 {
   "id": "mysql",
   "name": "MySQL",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "通用 MySQL 实例凭据托管、项目库授权隔离、安全只读 SQL 查询台、跨插件只读查询服务与 AI MCP 数据库只读诊断插件。",
   "author": "TaskNexus",
   "homepage": "https://github.com/TaskNexus/tasknexus-plugin-mysql",
@@ -113,7 +113,7 @@
       "code": "mysql_query_readonly",
       "name": "执行只读 SQL 查询",
       "category": "DevOps",
-      "version": "0.3.4",
+      "version": "0.3.5",
       "description": "在指定 MySQL 实例上执行经过严格只读守卫校验的查询语句",
       "inputs_schema": {
         "type": "object",
